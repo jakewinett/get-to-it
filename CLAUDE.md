@@ -60,21 +60,32 @@ Calm, and built to get you moving. Copy points at the next concrete step.
    intentional: signed-in users may execute `complete_milestone` and `add_note` (SECURITY DEFINER).
    They are the only way badges are awarded, and each checks ownership itself.
 
-## Next step: the iOS app
-Goal: the smallest end-to-end slice. An Xcode project in `ios/`, Sign in with Apple, a session with
-the live Supabase project, and the Today screen reading real data.
+## iOS app (in TestFlight)
+Built so far: Sign in with Apple, Today (thought, today's steps from `todays_focus()`, week dots, badge
+celebration), add goal with a target-date picker, the mic-launched Ask assistant with on-device speech input,
+and a local daily reminder. Files: `ios/GetToIt/{App,Core,Features/{Auth,Today,Assistant,Reminders}}`.
 
-- SwiftUI. iOS 17+ unless there's a reason otherwise. Use `supabase-swift` through Swift Package Manager.
+- SwiftUI, iOS 17+, `supabase-swift` via Swift Package Manager. Bundle ID `com.techvantage.gettoit`.
 - Sign in with Apple, done natively: `ASAuthorizationAppleIDProvider` with a hashed nonce, then
-  `supabase.auth.signInWithIdToken(credentials: .init(provider: .apple, idToken:, nonce:))`.
-  Check the current supabase-swift docs for exact signatures.
-- Bundle ID: `com.techvantage.gettoit` (confirmed).
-- Config: the Supabase URL and publishable (anon) key go in an xcconfig that is gitignored, with a
-  committed `*.example` beside it. Never commit `.p8` keys, service-role keys or tokens.
-- Apple Developer setup the user must do (Claude can't): an App ID with Sign in with Apple, a
-  Services ID, and a Sign in with Apple key (`.p8`). The user enters these in the Supabase dashboard
-  under Auth → Providers → Apple. Never ask for the key in chat.
-- Build and run with Xcode on the user's Mac. Verify in the simulator before calling anything done.
+  `signInWithIdToken`. Supabase's Apple provider is on, with `com.techvantage.gettoit` as its Client ID.
+  A Services ID and `.p8` key are only needed for web sign-in later; the user enters them in the dashboard.
+  Never ask for the key in chat. Apple sends the user's name only on the first authorization.
+- Config: Supabase URL and publishable key live in gitignored `ios/Config/Secrets.xcconfig`, made from the
+  committed `.example`. Edit lines in place: in xcconfig files the last line wins. Never commit `.p8` keys,
+  service-role keys or tokens.
+
+### Shipping
+- **Merging to `main` ships.** Xcode Cloud builds and uploads to TestFlight (internal group) whenever a merge
+  changes something under `ios/`. Changes elsewhere don't trigger a build. Start one by hand if the app needs
+  rebuilding for a change outside `ios/`. Xcode Cloud numbers builds itself, so don't bump
+  `CURRENT_PROJECT_VERSION` for cloud builds. It sets the publishable key from the workflow's
+  `SUPABASE_PUBLISHABLE_KEY` environment variable and the team from `CI_TEAM_ID`.
+- **Xcode 26.6** is pinned in both Xcode Cloud and GitHub CI. Change both together, because
+  `Package.resolved` depends on the Swift version.
+- Each build costs Xcode Cloud hours (25 a month included), so batch iOS changes into one PR where it's sensible.
+- Run locally on the user's Mac: the simulator is fine for UI, but Sign in with Apple is unreliable there
+  (error -7022 / 1000). Use the registered iPhone. Archiving by hand needs that registered device too.
+- Verify on a device or in the simulator before calling an iOS change done. A green CI build only proves it compiles.
 
 ### Design tokens (from the prototype's `:root`)
 | Token | Light | Use |
@@ -93,12 +104,16 @@ plus New York italic is the native equivalent. Confirm with the user before addi
 App icon: two footprints stepping upward on the accent tile (the `mark` SVG in the prototype).
 Make the 1024×1024 asset from that drawing.
 
-### Later
-- Voice: Speech framework (on-device) for input, AVSpeechSynthesizer for replies. Detect headphones
-  with `AVAudioSession` route changes. Speak replies with headphones by default; without headphones
-  it's off unless the user turns it on.
+### Next
+- **Design pass** (agreed): after the user has used the TestFlight build, badge artwork (the app still uses a
+  system rosette), the Goals and Badges tabs, goal detail, and onboarding. Decide first whether Claude
+  Design or the prototype is the reference for new screens; the prototype stays the reference until then.
+- Spoken replies: AVSpeechSynthesizer. Detect headphones with `AVAudioSession` route changes. Speak with
+  headphones by default; without headphones it's off unless the user turns it on. Voice *input* is built.
 - Assistant: started in `supabase/functions/assistant` (goal and milestone tools, logs to
   `assistant_turns`). Add a tool there for each new app action.
+- Swap and break-down on Today (the SQL is live: `swap_focus_item`, `breakdown_milestone`), and notes in the
+  app (the assistant can already add them).
 - Siri Shortcuts via App Intents ("tell Get To It I ran 3 miles").
 - Morning digest: today it's local notifications (`Features/Reminders/DailyReminder.swift`). The server
   version is an APNs push from a scheduled Edge Function, using `push_tokens`, `reminder_log` and
